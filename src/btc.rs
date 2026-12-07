@@ -1340,7 +1340,7 @@ impl<R: Runtime> PairedBitBox<R> {
                         if next_response.signature.len() != 64 {
                             return Err(Error::InvalidSignature);
                         }
-                        sigs[input_index] = next_response.signature.clone();
+                        sigs[input_index] = std::mem::take(&mut next_response.signature);
                     }
                     if input_index == transaction.inputs.len() - 1 {
                         is_inputs_pass2 = true
