@@ -105,19 +105,24 @@ async fn test_btc_sign_message() {
             .to_pub()
             .0;
 
+        let script_config = pb::BtcScriptConfigWithKeypath {
+            script_config: Some(bitbox_api::btc::make_script_config_simple(
+                pb::btc_script_config::SimpleType::P2wpkhP2sh,
+            )),
+            keypath: bitbox_api::Keypath::try_from("m/49'/0'/0'/0/10")
+                .unwrap()
+                .to_vec(),
+        };
+        assert!(matches!(
+            paired_bitbox
+                .btc_sign_message(pb::BtcCoin::Btc, script_config.clone(), &[0; 7609])
+                .await,
+            Err(bitbox_api::error::Error::Communication(
+                bitbox_api::CommunicationError::Write
+            ))
+        ));
         let sign_result = paired_bitbox
-            .btc_sign_message(
-                pb::BtcCoin::Btc,
-                pb::BtcScriptConfigWithKeypath {
-                    script_config: Some(bitbox_api::btc::make_script_config_simple(
-                        pb::btc_script_config::SimpleType::P2wpkhP2sh,
-                    )),
-                    keypath: bitbox_api::Keypath::try_from("m/49'/0'/0'/0/10")
-                        .unwrap()
-                        .to_vec(),
-                },
-                b"message",
-            )
+            .btc_sign_message(pb::BtcCoin::Btc, script_config, b"message")
             .await
             .unwrap();
 

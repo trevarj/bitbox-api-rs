@@ -17,7 +17,7 @@ const PAYLOAD_CONT_LEN: usize = REPORT_LEN - HEADER_CONT_LEN;
 // number 0, which then increments by one to a maximum of 127.
 // With a packet size of 64 bytes (max for full-speed devices), this means that the maximum message
 // payload length is 64 - 7 + 128 * (64 - 5) = 7609 bytes.
-const MAX_PAYLOAD_LEN: usize = PAYLOAD_INIT_LEN + 128 * PAYLOAD_CONT_LEN;
+pub(crate) const MAX_PAYLOAD_LEN: usize = PAYLOAD_INIT_LEN + 128 * PAYLOAD_CONT_LEN;
 // This is the buffer size needed to fit the largest possible u2f package with headers
 pub const MAX_LEN: usize = 129 * 64;
 

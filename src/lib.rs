@@ -318,11 +318,19 @@ impl<R: Runtime> PairedBitBox<R> {
     }
 
     async fn query_proto(&self, request: Request) -> Result<Response, Error> {
-        let mut encrypted = vec![OP_NOISE_MSG];
-        encrypted.extend_from_slice({
-            let mut send = self.noise_send.lock().unwrap();
-            &send.encrypt_vec(&api::encode_request(request))
-        });
+        let plaintext = api::encode_request(request);
+        let tag_len = <Cipher as noise_protocol::Cipher>::tag_len();
+        let opcode_len = [communication::HWW_REQ_NEW, OP_NOISE_MSG].len();
+        if plaintext.len() > u2fframing::MAX_PAYLOAD_LEN - opcode_len - tag_len {
+            return Err(communication::Error::Write.into());
+        }
+
+        let mut encrypted = vec![0; 1 + plaintext.len() + tag_len];
+        encrypted[0] = OP_NOISE_MSG;
+        self.noise_send
+            .lock()
+            .unwrap()
+            .encrypt(&plaintext, &mut encrypted[1..]);
 
         let response = self.communication.query(&encrypted).await?;
         if response.is_empty() || response[0] != RESPONSE_SUCCESS {
