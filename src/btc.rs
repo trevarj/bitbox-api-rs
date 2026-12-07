@@ -1236,8 +1236,8 @@ impl<R: Runtime> PairedBitBox<R> {
         parse_client_sign_next(self.query_proto(request).await?, nested)
     }
 
-    /// Sign a Bitcoin transaction. Returns one 64 byte signature (compact serlization of the R and
-    /// S values) per input.
+    /// Sign a Bitcoin transaction. Returns one 64 byte signature (compact serialization of the R
+    /// and S values) per input, in transaction input order.
     pub async fn btc_sign(
         &self,
         coin: pb::BtcCoin,
@@ -1264,7 +1264,7 @@ impl<R: Runtime> PairedBitBox<R> {
             output_script_config_indices,
         )?;
 
-        let mut sigs = Vec::with_capacity(transaction.inputs.len());
+        let mut sigs: Vec<Vec<u8>> = vec![Vec::new(); transaction.inputs.len()];
 
         let mut next_response = self
             .get_next_response(sign_init_request(
@@ -1282,7 +1282,13 @@ impl<R: Runtime> PairedBitBox<R> {
             {
                 pb::btc_sign_next_response::Type::Input => {
                     let input_index: usize = next_response.index as _;
-                    let tx_input: &TxInput = &transaction.inputs[input_index];
+                    let tx_input = transaction
+                        .inputs
+                        .get(input_index)
+                        .ok_or(Error::UnexpectedResponse)?;
+                    if !sigs[input_index].is_empty() {
+                        return Err(Error::UnexpectedResponse);
+                    }
 
                     let input_is_schnorr = is_schnorr(
                         &transaction.script_configs[tx_input.script_config_index as usize],
@@ -1331,7 +1337,10 @@ impl<R: Runtime> PairedBitBox<R> {
                         if !next_response.has_signature {
                             return Err(Error::UnexpectedResponse);
                         }
-                        sigs.push(std::mem::take(&mut next_response.signature));
+                        if next_response.signature.len() != 64 {
+                            return Err(Error::InvalidSignature);
+                        }
+                        sigs[input_index] = next_response.signature.clone();
                     }
                     if input_index == transaction.inputs.len() - 1 {
                         is_inputs_pass2 = true
@@ -1374,7 +1383,12 @@ impl<R: Runtime> PairedBitBox<R> {
                         ))
                         .await?;
                 }
-                pb::btc_sign_next_response::Type::Done => break,
+                pb::btc_sign_next_response::Type::Done => {
+                    if sigs.iter().any(Vec::is_empty) {
+                        return Err(Error::UnexpectedResponse);
+                    }
+                    break;
+                }
                 pb::btc_sign_next_response::Type::HostNonce => {
                     return Err(Error::UnexpectedResponse);
                 }
